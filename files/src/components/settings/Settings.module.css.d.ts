@@ -10,6 +10,9 @@ declare const styles: {
   readonly "text": string;
   readonly "label": string;
   readonly "uploadButton": string;
+  readonly "importing": string;
+  readonly "importProgress": string;
+  readonly "importTrack": string;
   readonly "locationCell": string;
   readonly "locationSelectors": string;
   readonly "provinceSelect": string;
@@ -19,6 +22,12 @@ declare const styles: {
   readonly "themeOptions": string;
   readonly "themeOption": string;
   readonly "themeOptionSelected": string;
+  readonly "stats": string;
+  readonly "statsLabel": string;
+  readonly "helpIcon": string;
+  readonly "statsOptions": string;
+  readonly "statOption": string;
+  readonly "statOptionSelected": string;
   readonly "description": string;
   readonly "error": string;
   readonly "apiKey": string;

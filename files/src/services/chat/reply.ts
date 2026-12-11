@@ -3,6 +3,7 @@ import type {
   FileBlockParam,
   MessageParam,
   MessageStreamEvent,
+  MessageUsage,
   OutputBlockStart,
   TextBlockParam,
 } from '../api/types.js'
@@ -63,6 +64,24 @@ const updateBlock = (
   const blocks = [...reply.blocks]
   blocks[index] = update(block)
   return { ...reply, blocks }
+}
+
+/** message_delta 的用量可能只带输出，缺失的输入字段沿用 message_start 的值 */
+const mergeUsage = (previous?: MessageUsage, next?: MessageUsage): MessageUsage | undefined => {
+  if (!previous) {
+    return next
+  }
+  if (!next) {
+    return previous
+  }
+  return {
+    input_tokens: next.input_tokens || previous.input_tokens,
+    cache_creation_input_tokens:
+      next.cache_creation_input_tokens || previous.cache_creation_input_tokens,
+    cache_read_input_tokens: next.cache_read_input_tokens || previous.cache_read_input_tokens,
+    output_tokens: next.output_tokens || previous.output_tokens,
+    ...(next.server_tool_use ? { server_tool_use: next.server_tool_use } : {}),
+  }
 }
 
 /**
@@ -129,7 +148,7 @@ export const applyEvent = (
         ...next,
         stopReason: event.delta.stop_reason,
         stopDetails: event.delta.stop_details,
-        usage: event.usage ?? next.usage,
+        usage: mergeUsage(next.usage, event.usage),
       }
     default:
       return next
@@ -148,6 +167,7 @@ export const settleReply = (
   ...reply,
   status,
   error,
+  completedAt: now,
   blocks: reply.blocks.flatMap((block): ReplyBlock[] =>
     block.type === 'thinking' && block.startedAt !== undefined && block.endedAt === undefined
       ? [{ ...block, endedAt: now }]

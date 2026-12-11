@@ -1,11 +1,14 @@
 import clsx from 'clsx'
 import { useRef, useState, type ReactNode } from 'react'
 import {
+  IconCheckedOutline14,
   IconDarkOutline16,
   IconDataOutline16,
   IconDownloadOutline16,
   IconFollowsystemOutline16,
+  IconHelpOutline14,
   IconLightOutline16,
+  IconLoadingOutline16,
   IconSettingsOutline16,
   IconUploadOutline14,
 } from '../base/icons.js'
@@ -22,16 +25,19 @@ import {
   isChineseBrowser,
   setLocale,
   setLocation,
+  setMessageStat,
   setSystemPrompt,
   setThemePreference,
   setTtsVoice,
   useSettings,
+  type MessageStatKey,
   type ThemePreference,
 } from '../../services/settings.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
+import { Tooltip } from '../base/Tooltip.js'
 import { showToast } from '../base/toastState.js'
 import { ApiKeyConfirm, ApiKeyField, useApiKeyEditor } from './ApiKeyField.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
@@ -43,7 +49,8 @@ import styles from './Settings.module.css'
  */
 export const SettingsDialog = () => {
   const open = useSettingsDialog((state) => state.open)
-  return open ? <SettingsContent /> : null
+  const historyImport = useHistoryImport()
+  return open ? <SettingsContent historyImport={historyImport} /> : null
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
@@ -55,14 +62,17 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
 ]
 
-const SettingsContent = () => {
+const SettingsContent = ({
+  historyImport,
+}: {
+  historyImport: ReturnType<typeof useHistoryImport>
+}) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   // 打开时按调用方指定的分组选中，之后在弹窗内切换
   const [section, setSection] = useState(() => useSettingsDialog.getState().section)
-  // 切换分组不丢失正在输入的 API Key 与导入状态
+  // 切换分组不丢失正在输入的 API Key
   const apiKeyEditor = useApiKeyEditor()
-  const historyImport = useHistoryImport()
   const historyDelete = useHistoryDelete()
   const replacingHistory = useChatStore((state) => state.importingHistory)
   const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
@@ -75,6 +85,7 @@ const SettingsContent = () => {
         mainClassName={styles.dialogMain}
         onClose={() => {
           if (!historyDelete.busy) {
+            historyImport.dismiss()
             closeSettings()
           }
         }}
@@ -99,6 +110,7 @@ const SettingsContent = () => {
             <>
               <ThemeSetting />
               <SystemPromptSetting />
+              <MessageStatsSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />
@@ -276,14 +288,71 @@ const SystemPromptSetting = () => {
   const systemPrompt = useSettings((state) => state.systemPrompt)
   return (
     <div className={styles.systemPrompt}>
-      <div className={styles.label}>{t('settingsSystemPrompt')}</div>
+      <div className={styles.statsLabel}>
+        <span className={styles.label}>{t('settingsSystemPrompt')}</span>
+        <Tooltip content={t('settingsSystemPromptDescription')}>
+          <span className={styles.helpIcon}>
+            <IconHelpOutline14 />
+          </span>
+        </Tooltip>
+      </div>
       <textarea
         className={styles.systemPromptInput}
         placeholder={t('settingsSystemPromptPlaceholder')}
         value={systemPrompt}
         onChange={(event) => setSystemPrompt(event.target.value)}
       />
-      <div className={styles.description}>{t('settingsSystemPromptDescription')}</div>
+    </div>
+  )
+}
+
+const statOptions: { key: MessageStatKey; label: TranslationKey }[] = [
+  { key: 'showInputTokens', label: 'settingsMessageStatsInput' },
+  { key: 'showOutputTokens', label: 'settingsMessageStatsOutput' },
+  { key: 'showElapsed', label: 'settingsMessageStatsTime' },
+  { key: 'showContext', label: 'settingsMessageStatsContext' },
+]
+
+const MessageStatsSetting = () => {
+  const t = useTranslate()
+  const showInputTokens = useSettings((state) => state.showInputTokens)
+  const showOutputTokens = useSettings((state) => state.showOutputTokens)
+  const showElapsed = useSettings((state) => state.showElapsed)
+  const showContext = useSettings((state) => state.showContext)
+  const enabled: Record<MessageStatKey, boolean> = {
+    showInputTokens,
+    showOutputTokens,
+    showElapsed,
+    showContext,
+  }
+  return (
+    <div className={styles.stats}>
+      <div className={styles.statsLabel}>
+        <span className={styles.label}>{t('settingsMessageStats')}</span>
+        <Tooltip content={t('settingsMessageStatsDescription')}>
+          <span className={styles.helpIcon}>
+            <IconHelpOutline14 />
+          </span>
+        </Tooltip>
+      </div>
+      <div className={styles.statsOptions}>
+        {statOptions.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            role="checkbox"
+            aria-checked={enabled[option.key]}
+            className={clsx(
+              styles.statOption,
+              enabled[option.key] && styles.statOptionSelected
+            )}
+            onClick={() => setMessageStat(option.key, !enabled[option.key])}
+          >
+            {enabled[option.key] ? <IconCheckedOutline14 /> : null}
+            {t(option.label)}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -458,7 +527,7 @@ const SettingCell = ({
 /** 选文件后先提示覆盖；确认后才检查文件并执行导入，任何错误都提示导入失败。 */
 const useHistoryImport = () => {
   const [file, setFile] = useState<File | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<{ processed: number; total?: number } | null>(null)
   const [status, setStatus] = useState<Status>(null)
   const importing = useRef(false)
 
@@ -468,20 +537,34 @@ const useHistoryImport = () => {
     }
     importing.current = true
     setFile(null)
-    setBusy(true)
+    setProgress({ processed: 0 })
     setStatus(null)
     try {
-      const count = await importHistory(file)
+      const count = await importHistory(file, (processed, total) =>
+        setProgress({ processed, total })
+      )
       setStatus({ key: count === 1 ? 'historyImportedOne' : 'historyImported', params: { count } })
     } catch {
       setStatus({ key: 'historyImportFailed', error: true })
     } finally {
       importing.current = false
-      setBusy(false)
+      setProgress(null)
     }
   }
 
-  return { file, busy, status, select: setFile, cancel: () => setFile(null), confirm }
+  return {
+    file,
+    busy: progress !== null,
+    progress,
+    status,
+    select: setFile,
+    cancel: () => setFile(null),
+    dismiss: () => {
+      setFile(null)
+      setStatus(null)
+    },
+    confirm,
+  }
 }
 
 /** 导入 = 覆盖：用选中文件替换本地全部会话与附件。 */
@@ -494,9 +577,11 @@ const ImportHistory = ({
 }) => {
   const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
+  const { progress } = historyImport
 
   return (
     <SettingCell
+      className={progress ? styles.importing : undefined}
       label={t('historyImport')}
       description={t('historyImportDescription')}
       status={historyImport.status}
@@ -506,11 +591,19 @@ const ImportHistory = ({
             variant="outlined"
             size="m"
             className={clsx(styles.cellButton, styles.uploadButton)}
+            aria-busy={historyImport.busy}
+            aria-label={historyImport.busy ? t('historyImport') : undefined}
             disabled={disabled}
             onClick={() => inputRef.current?.click()}
           >
-            <IconUploadOutline14 />
-            {t('upload')}
+            {progress ? (
+              <IconLoadingOutline16 />
+            ) : (
+              <>
+                <IconUploadOutline14 />
+                {t('upload')}
+              </>
+            )}
           </Button>
           <input
             ref={inputRef}
@@ -525,6 +618,27 @@ const ImportHistory = ({
               }
             }}
           />
+          {progress?.total !== undefined && (
+            <div className={styles.importProgress}>
+              <div
+                className={styles.importTrack}
+                role="progressbar"
+                aria-label={t('historyImport')}
+                aria-valuemin={0}
+                aria-valuemax={progress.total}
+                aria-valuenow={progress.processed}
+              >
+                <span
+                  style={{
+                    width: `${progress.total ? (progress.processed / progress.total) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+              <span>
+                {progress.processed} / {progress.total}
+              </span>
+            </div>
+          )}
         </>
       }
     />

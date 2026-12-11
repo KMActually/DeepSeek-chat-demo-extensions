@@ -178,7 +178,11 @@ export type CreateMessageRequest = {
   thinking: { type: 'enabled' | 'disabled' }
   tools: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   title?: { enabled: boolean }
+  /** 推理强度 */
+  output_config?: { effort: EffortLevel }
 }
+
+export type EffortLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'ultra' | 'max'
 
 // ---------- 响应：流式事件 ----------
 

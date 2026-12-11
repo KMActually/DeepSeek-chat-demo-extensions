@@ -9,6 +9,15 @@ export const DEFAULT_SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公�
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
+/** 消息下方统计信息的显示开关 */
+export type MessageStatKey = 'showInputTokens' | 'showOutputTokens' | 'showElapsed' | 'showContext'
+
+/** 推理强度；默认高 */
+/** 推理强度；官方默认高 */
+export const DEFAULT_EFFORT: EffortSetting = 'high'
+
+export type EffortSetting = 'low' | 'high' | 'max'
+
 /** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
 type Settings = {
   apiKey: string | null
@@ -20,6 +29,11 @@ type Settings = {
   search: boolean
   siderCollapsed: boolean
   systemPrompt: string
+  showInputTokens: boolean
+  showOutputTokens: boolean
+  showElapsed: boolean
+  showContext: boolean
+  effort: EffortSetting
 }
 
 const KEYS = {
@@ -32,6 +46,11 @@ const KEYS = {
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
   systemPrompt: 'chat-demo:system-prompt',
+  showInputTokens: 'chat-demo:show-input-tokens',
+  showOutputTokens: 'chat-demo:show-output-tokens',
+  showElapsed: 'chat-demo:show-elapsed',
+  showContext: 'chat-demo:show-context',
+  effort: 'chat-demo:effort',
 } as const
 
 const read = (key: string) => {
@@ -91,6 +110,11 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+const initialEffort = (): EffortSetting => {
+  const saved = read(KEYS.effort)
+  return saved === 'low' || saved === 'high' || saved === 'max' ? saved : DEFAULT_EFFORT
+}
+
 export const useSettings = create<Settings>(() => ({
   apiKey: read(KEYS.apiKey),
   locale: initialLocale(),
@@ -101,6 +125,11 @@ export const useSettings = create<Settings>(() => ({
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
   systemPrompt: read(KEYS.systemPrompt) ?? DEFAULT_SYSTEM_PROMPT,
+  showInputTokens: read(KEYS.showInputTokens) !== 'false',
+  showOutputTokens: read(KEYS.showOutputTokens) !== 'false',
+  showElapsed: read(KEYS.showElapsed) !== 'false',
+  showContext: read(KEYS.showContext) !== 'false',
+  effort: initialEffort(),
 }))
 
 export const setLocale = (locale: Locale) => {
@@ -147,4 +176,14 @@ export const setSiderCollapsed = (siderCollapsed: boolean) => {
 export const setSystemPrompt = (systemPrompt: string) => {
   write(KEYS.systemPrompt, systemPrompt)
   useSettings.setState({ systemPrompt })
+}
+
+export const setMessageStat = (key: MessageStatKey, value: boolean) => {
+  write(KEYS[key], String(value))
+  useSettings.setState({ [key]: value })
+}
+
+export const setEffort = (effort: EffortSetting) => {
+  write(KEYS.effort, effort)
+  useSettings.setState({ effort })
 }
